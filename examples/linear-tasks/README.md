@@ -32,10 +32,12 @@ Lists follow Linear's pagination and default archive visibility. The example omi
 
 The caller is Linear's authenticated viewer. An existing holder can retry successfully without adding another comment. A different assignee produces a conflict. For an unassigned issue, the plugin assigns the viewer, re-reads the assignee and returns a conflict if ownership changed. It leaves the competing assignment alone. After a successful verification it comments `claim: <login>/<agent>`. The task contract supplies no agent identity, so the operator sets the label with `LINEAR_AGENT` (default `banneret`).
 
+A repeated `idempotencyKey` from the same viewer on the same tool gets the first answer, without another assignment or comment. This includes a repeat that arrives while the first call is still running. The plugin keeps these answers in memory until it restarts, and each process keeps its own. The repeat still reads the issue from Linear to learn who is calling, so it needs Linear to answer. A failed call is not kept, so its repeat runs again.
+
 **The race is not closed.** Linear offers no conditional assignment here. Two callers can each observe their own assignment and both report success. The manifest declares both the kit's `atomicClaim: false` and `atomicClaims: false`.
 
 Release checks for the caller's assignment, clears it and comments `release: <reason>`. A non-holder gets `not_holder`. A reassignment between the check and the clear can be overwritten. Release does not change workflow state or persist the optional note or freeToContinue flag. Comments are separate writes. If a comment fails, the tool reports an error and the assignment change can already have taken effect.
 
 ## Verify
 
-Run `pnpm check` from the repository root. The vendored conformance checker uses two fake users against a disposable loopback GraphQL fixture. A second test forces a competing assignment during claim verification. Neither needs a Linear account or contacts Linear.
+Run `pnpm check` from the repository root. The vendored conformance checker, which also repeats claim and release keys, uses two fake users against a disposable loopback GraphQL fixture. A second test forces a competing assignment during claim verification. Neither needs a Linear account or contacts Linear.

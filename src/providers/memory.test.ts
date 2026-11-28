@@ -27,6 +27,7 @@ test("a duplicate proposal preserves the note and distinct chats count once each
     key: "test",
     text: "original",
     source: "test",
+    why: "Share it with the team",
     scope: "project",
     kind: "reference",
   };

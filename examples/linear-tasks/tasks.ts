@@ -48,7 +48,10 @@ function card(row: z.infer<typeof issue>) {
   };
 }
 
-export function registerTasks(add: Register, endpoint: string, key: string, agent: string) {
+/** The answer for each viewer, tool and idempotencyKey. In memory, so a restart forgets it. */
+export type Answers = Map<string, Promise<unknown>>;
+
+export function registerTasks(add: Register, endpoint: string, key: string, agent: string, answers: Answers) {
   async function query<T extends z.ZodType>(schema: T, document: string, variables: Record<string, unknown>) {
     const response = await fetch(endpoint, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
@@ -77,6 +80,18 @@ export function registerTasks(add: Register, endpoint: string, key: string, agen
     "mutation Comment($input: CommentCreateInput!) { commentCreate(input: $input) { success } }",
     { input: { issueId, body } },
   );
+  // A repeat with the same idempotencyKey gets the first answer, even while that call is still running.
+  // A failed call is forgotten, so its repeat runs again.
+  function once<T>(call: string[], idempotencyKey: string | undefined, run: () => Promise<T>): Promise<T> {
+    if (idempotencyKey === undefined) return run();
+    const id = JSON.stringify([...call, idempotencyKey]);
+    const earlier = answers.get(id) as Promise<T> | undefined;
+    if (earlier) return earlier;
+    const result = run();
+    answers.set(id, result);
+    result.catch(() => answers.delete(id));
+    return result;
+  }
   add("tasks_list_boards", async () => {
     const teams = await pages(async (after) => (await query(
       z.object({ teams: page(team) }),
@@ -95,19 +110,25 @@ export function registerTasks(add: Register, endpoint: string, key: string, agen
   add("tasks_read", async ({ taskId }) => card((await query(
     z.object({ issue }), `query Issue($id: String!) { issue(id: $id) { ${fields} } }`, { id: taskId },
   )).issue));
-  add("tasks_claim", async ({ taskId }) => {
+  add("tasks_claim", async ({ taskId, idempotencyKey }) => {
     const { viewer, issue } = await ownership(taskId);
-    if (issue.assignee) return { status: issue.assignee.id === viewer.id ? "claimed" : "conflict" };
-    await assign(taskId, viewer.id);
-    if ((await ownership(taskId)).issue.assignee?.id !== viewer.id) return { status: "conflict" };
-    await comment(taskId, `claim: ${person(viewer).login}/${agent}`);
-    return { status: "claimed" };
+    return once([viewer.id, "tasks_claim"], idempotencyKey, async () => {
+      if (issue.assignee) {
+        return { status: issue.assignee.id === viewer.id ? "claimed" as const : "conflict" as const };
+      }
+      await assign(taskId, viewer.id);
+      if ((await ownership(taskId)).issue.assignee?.id !== viewer.id) return { status: "conflict" as const };
+      await comment(taskId, `claim: ${person(viewer).login}/${agent}`);
+      return { status: "claimed" as const };
+    });
   });
-  add("tasks_release", async ({ taskId, reason }) => {
+  add("tasks_release", async ({ taskId, reason, idempotencyKey }) => {
     const { viewer, issue } = await ownership(taskId);
-    if (issue.assignee?.id !== viewer.id) return { status: "not_holder" };
-    await assign(taskId, null);
-    await comment(taskId, `release: ${reason}`);
-    return { status: "released" };
+    return once([viewer.id, "tasks_release"], idempotencyKey, async () => {
+      if (issue.assignee?.id !== viewer.id) return { status: "not_holder" as const };
+      await assign(taskId, null);
+      await comment(taskId, `release: ${reason}`);
+      return { status: "released" as const };
+    });
   });
 }

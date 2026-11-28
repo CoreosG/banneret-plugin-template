@@ -17,7 +17,7 @@ Connect an MCP client to `http://127.0.0.1:8787/mcp` with the header `Authorizat
 
 Set your source ID and description in `plugin.json`. Keep the capabilities you want. Remove unused provider modules from `src/providers`, their imports and setup in `src/server.ts`, and any corresponding tests. The registry validates tool inputs and outputs against the kit. Keep skills available through both their tool and resource URI.
 
-Replace the fixture tokens and fixed context with authenticated identity, workspace, project and chat before deploying. Connect your own storage and enforce permissions there. The demo's synchronous task claim is atomic inside its single process. Set `atomicClaim` according to what your production store guarantees across competing callers.
+Replace the fixture tokens and fixed context with authenticated identity, workspace, project and chat before deploying. Connect your own storage and enforce permissions there. `tasks_claim` and `tasks_release` can carry an `idempotencyKey`. A repeat with the same key is the same call: it gets the same result and makes no second claim. The demo keeps these answers in memory. Keep yours for at least 10 minutes, next to your claims. The demo's synchronous task claim is atomic inside its single process. Set `atomicClaim` according to what your production store guarantees across competing callers.
 
 ## Connect to Banneret Hub
 
@@ -29,7 +29,7 @@ Solo's **Add a plugin by URL** flow is planned. The relay contract lets an opera
 pnpm check
 ```
 
-This typechecks, lints, runs unit tests and executes the upstream checker against a fresh loopback server on a free port. To run only conformance, use `pnpm conformance`. It checks tool discovery, skill resources, competing task claims and the memory proposal lifecycle. To use a standalone checker downloaded from the fork releases:
+This typechecks, lints, runs unit tests and executes the upstream checker against a fresh loopback server on a free port. To run only conformance, use `pnpm conformance`. It checks tool discovery, skill resources, competing task claims, repeated claim and release keys, and the memory proposal lifecycle. To use a standalone checker downloaded from the fork releases:
 
 ```sh
 BANNERET_CHECKER=/absolute/path/to/banneret-plugin-check.mjs pnpm conformance
@@ -45,7 +45,7 @@ BANNERET_CHECK_TOKEN=demo-alice BANNERET_CHECK_PEER_TOKEN=demo-bob \
 
 ## Contract and updates
 
-The fork's TypeScript kit is an unpublished workspace package. We vendor its Zod schemas and the upstream checker source together so a clean installation can test the same contract without a monorepo checkout or a release download. The exact fork commit and upstream MIT license are in `vendor/kit`. To update both from a fork tag that contains the checker, run `bash scripts/refresh-kit.sh TAG`, inspect the changes and run `pnpm check`. A full commit SHA also works.
+The fork's TypeScript kit is an unpublished workspace package. We vendor its Zod schemas, provider profile code and upstream checker source together so a clean installation can test the same contract without a monorepo checkout or a release download. The exact fork commit and upstream MIT license are in `vendor/kit`. To update both from a fork tag that contains the checker, run `bash scripts/refresh-kit.sh TAG`, inspect the changes and run `pnpm check`. A full commit SHA also works.
 
 [Plugin contract](https://github.com/CoreosG/banneret-hub/blob/main/docs/banneret/plugins.md) · [Kit and checker source](https://github.com/CoreosG/banneret-hub/tree/main/packages/banneret-plugin-kit) · [Fork releases](https://github.com/CoreosG/banneret-hub/releases)
 
