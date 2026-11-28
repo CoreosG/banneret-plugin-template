@@ -5,7 +5,8 @@ import { parse, stringify } from "yaml";
 import { z } from "zod";
 import { memoryTools } from "../../vendor/kit/src/memory.ts";
 
-const proposal = memoryTools.banneret_memory_propose.input;
+// A caller must say why it proposes a note. A note file written elsewhere may not have it.
+const proposal = memoryTools.banneret_memory_propose.input.partial({ why: true });
 const metadata = proposal.omit({ text: true }).extend({
   created: z.int(),
   confirmedAt: z.int().nullable(),
@@ -38,6 +39,7 @@ function format({ text, useChatHashes, ...fields }: Note, now: number) {
   const header = stringify({
     name: fields.key, description: text.split("\n")[0].slice(0, 160), type: fields.kind,
     key: fields.key, kind: fields.kind, scope: fields.scope, source: fields.source,
+    ...(fields.why !== undefined && { why: fields.why }),
     created: fields.created, confirmedAt: fields.confirmedAt, lastUsedAt: fields.lastUsedAt,
     useCount: fields.useCount, pinned: fields.pinned, disputedAt: fields.disputedAt,
     disputeReason: fields.disputeReason, trust: trust({ ...fields, text }, now), ...(useChatHashes && { useChatHashes }),

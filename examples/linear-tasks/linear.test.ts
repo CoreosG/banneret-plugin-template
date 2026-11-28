@@ -71,7 +71,10 @@ test("vendored checker exercises two users against the loopback Linear fixture",
     "--manifest", "examples/linear-tasks/plugin.json", "--task-id", "I1", "--url", url(plugin) + "/mcp", "--json",
   ], { env: { ...process.env, BANNERET_CHECK_TOKEN: "fake-alice", BANNERET_CHECK_PEER_TOKEN: "fake-bob" } });
   assert.equal(JSON.parse(stdout).passed, true);
-  assert.deepEqual(fake.state.comments, ["claim: alice/codex", "release: handing_over"]);
+  // One comment for each real change. The checker's repeated idempotency keys add none.
+  assert.deepEqual(fake.state.comments, ["alice", "alice", "bob", "alice"].flatMap(
+    (name) => [`claim: ${name}/codex`, "release: handing_over"],
+  ));
   assert.equal(fake.row.assignee, null);
 });
 
