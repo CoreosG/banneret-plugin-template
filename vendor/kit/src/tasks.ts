@@ -4,7 +4,10 @@ export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
 const BoardTaskRef = z.object({
   tracker: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/),
-  host: z.string().max(255).optional(),
+  host: z
+    .string()
+    .max(255)
+    .regex(/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?$/),
   scope: z.string().max(200),
   key: z.string().max(100),
   url: z.url(),
@@ -32,6 +35,10 @@ const PersonRef = z.object({
 });
 
 const BoardLease = z.object({
+  claim: z.string().min(1).max(128).optional(),
+  machineLabel: z.string().min(1).max(80).optional(),
+  /** On `tasks_read`: this caller may release the claim for its holder (`tasks_release_delegated`). */
+  releaseAllowed: z.boolean().optional(),
   holder: PersonRef,
   state: OpenToken,
   since: Timestamp,
@@ -53,7 +60,7 @@ const LeaseLastRelease = z.object({
 
 const BoardAssignees = z.array(PersonRef).max(10);
 
-const PrApprovals = z.object({
+export const PrApprovals = z.object({
   required: z.int().min(0),
   have: z.int().min(0),
   stale: z.boolean(),

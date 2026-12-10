@@ -35,11 +35,23 @@ function person(actor: z.infer<typeof user>) {
   const login = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(actor.displayName) ? actor.displayName : actor.id;
   return { id: actor.id, login };
 }
-function card(row: z.infer<typeof issue>) {
+/** A claim made through this plugin. Linear has nowhere to keep it. */
+export type Claims = Map<string, { holderId: string; claim?: string; machineLabel?: string; since: string }>;
+function card(row: z.infer<typeof issue>, claims: Claims) {
+  const held = claims.get(row.id);
+  // Someone else has the issue now, so the claim is over.
+  if (held && held.holderId !== row.assignee?.id) claims.delete(row.id);
+  const lease = held && row.assignee?.id === held.holderId ? {
+    claim: held.claim, machineLabel: held.machineLabel, holder: person(row.assignee),
+    state: "active", since: held.since, lastSignalAt: held.since,
+    // Linear claims do not expire.
+    staleAt: "9999-12-31T23:59:59Z", expiresAt: "9999-12-31T23:59:59Z",
+  } : undefined;
   return {
+    lease,
     task: {
       id: row.id, title: row.title.slice(0, 300),
-      ref: { tracker: "linear", scope: row.team.id, key: row.identifier, url: row.url },
+      ref: { tracker: "linear", host: "linear.app", scope: row.team.id, key: row.identifier, url: row.url },
       openedAt: row.createdAt, closedAt: row.completedAt ?? row.canceledAt,
     },
     kind: "task", column: row.state.type, status: row.state.type,
@@ -51,7 +63,9 @@ function card(row: z.infer<typeof issue>) {
 /** The answer for each viewer, tool and idempotencyKey. In memory, so a restart forgets it. */
 export type Answers = Map<string, Promise<unknown>>;
 
-export function registerTasks(add: Register, endpoint: string, key: string, agent: string, answers: Answers) {
+export function registerTasks(
+  add: Register, endpoint: string, key: string, agent: string, answers: Answers, claims: Claims,
+) {
   async function query<T extends z.ZodType>(schema: T, document: string, variables: Record<string, unknown>) {
     const response = await fetch(endpoint, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
@@ -105,19 +119,29 @@ export function registerTasks(add: Register, endpoint: string, key: string, agen
       `query Issues($id: String!, $after: String) { team(id: $id) { issues(first: 50, after: $after) { nodes { ${fields} } ${pageFields} } } }`,
       { id: boardId, after },
     )).team.issues);
-    return { tasks: rows.map(card) };
+    return { tasks: rows.map((row) => card(row, claims)) };
   });
   add("tasks_read", async ({ taskId }) => card((await query(
     z.object({ issue }), `query Issue($id: String!) { issue(id: $id) { ${fields} } }`, { id: taskId },
-  )).issue));
-  add("tasks_claim", async ({ taskId, idempotencyKey }) => {
+  )).issue, claims));
+  add("tasks_claim", async ({ taskId, idempotencyKey, machineLabel }) => {
     const { viewer, issue } = await ownership(taskId);
     return once([viewer.id, "tasks_claim"], idempotencyKey, async () => {
+      // A repeat by the holder keeps the first claim's key and machine label.
+      const hold = () => {
+        if (claims.get(taskId)?.holderId !== viewer.id) {
+          claims.set(taskId, { holderId: viewer.id, claim: idempotencyKey, machineLabel, since: new Date().toISOString() });
+        }
+      };
       if (issue.assignee) {
-        return { status: issue.assignee.id === viewer.id ? "claimed" as const : "conflict" as const };
+        if (issue.assignee.id !== viewer.id) return { status: "conflict" as const };
+        hold();
+        return { status: "claimed" as const };
       }
+      claims.delete(taskId);
       await assign(taskId, viewer.id);
       if ((await ownership(taskId)).issue.assignee?.id !== viewer.id) return { status: "conflict" as const };
+      hold();
       await comment(taskId, `claim: ${person(viewer).login}/${agent}`);
       return { status: "claimed" as const };
     });
@@ -127,6 +151,7 @@ export function registerTasks(add: Register, endpoint: string, key: string, agen
     return once([viewer.id, "tasks_release"], idempotencyKey, async () => {
       if (issue.assignee?.id !== viewer.id) return { status: "not_holder" as const };
       await assign(taskId, null);
+      claims.delete(taskId);
       await comment(taskId, `release: ${reason}`);
       return { status: "released" as const };
     });

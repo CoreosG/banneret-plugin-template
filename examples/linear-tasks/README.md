@@ -21,16 +21,16 @@ Each user creates a personal key in Linear's Security & access settings with per
 | --- | --- |
 | Team UUID and name | Board ID and title |
 | Issue UUID and title | Stable task ID and title (first 300 UTF-16 code units) |
-| Team UUID, issue identifier and URL | Task reference scope, key and URL, with tracker `linear` |
+| Team UUID, issue identifier and URL | Task reference scope, key and URL, with tracker `linear` and host `linear.app` |
 | Created, completed or canceled timestamp | Opened and closed timestamps. Open issues have a null close time. |
 | Workflow state type and name | Type supplies column and status. Name supplies statusWhy. Kind is `task`. |
 | Current assignee | Zero or one assignees. The person ID is the Linear user UUID. Login uses displayName when it fits the kit's login format, otherwise the UUID. |
 
-Lists follow Linear's pagination and default archive visibility. The example omits lease timestamps, release history, previews and sign-offs and returns empty PR and dependency lists.
+Lists follow Linear's pagination and default archive visibility. The example omits release history, previews and sign-offs and returns empty PR and dependency lists.
 
 ## Claims and limits
 
-The caller is Linear's authenticated viewer. An existing holder can retry successfully without adding another comment. A different assignee produces a conflict. For an unassigned issue, the plugin assigns the viewer, re-reads the assignee and returns a conflict if ownership changed. It leaves the competing assignment alone. After a successful verification it comments `claim: <login>/<agent>`. The task contract supplies no agent identity, so the operator sets the label with `LINEAR_AGENT` (default `banneret`).
+The caller is Linear's authenticated viewer. An existing holder can retry successfully without adding another comment. A claim made through the plugin shows as a lease with the claim's `idempotencyKey` and `machineLabel`. Linear has nowhere to keep these, so each process holds them in memory and forgets them on restart. The plugin also drops them when it sees that the issue has been reassigned. Linear claims do not expire, so the lease's stale and expiry times are far-future placeholders. A different assignee produces a conflict. For an unassigned issue, the plugin assigns the viewer, re-reads the assignee and returns a conflict if ownership changed. It leaves the competing assignment alone. After a successful verification it comments `claim: <login>/<agent>`. The task contract supplies no agent identity, so the operator sets the label with `LINEAR_AGENT` (default `banneret`).
 
 A repeated `idempotencyKey` from the same viewer on the same tool gets the first answer, without another assignment or comment. This includes a repeat that arrives while the first call is still running. The plugin keeps these answers in memory until it restarts, and each process keeps its own. The repeat still reads the issue from Linear to learn who is calling, so it needs Linear to answer. A failed call is not kept, so its repeat runs again.
 

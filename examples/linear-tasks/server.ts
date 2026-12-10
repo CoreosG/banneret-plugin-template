@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { manifestSchema } from "../../vendor/kit/src/index.ts";
 import { registry } from "../../src/registry.ts";
-import { registerTasks, type Answers } from "./tasks.ts";
+import { registerTasks, type Answers, type Claims } from "./tasks.ts";
 
 export async function listen(port: number, endpoint: string, agent: string) {
   const manifest = manifestSchema.parse(JSON.parse(
@@ -14,6 +14,7 @@ export async function listen(port: number, endpoint: string, agent: string) {
   ));
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(agent)) throw new Error("Invalid agent label");
   const answers: Answers = new Map();
+  const claims: Claims = new Map();
   const app = createMcpExpressApp();
   app.post("/mcp", async (req, res) => {
     const key = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? "")?.[1];
@@ -23,7 +24,7 @@ export async function listen(port: number, endpoint: string, agent: string) {
     }
     const server = new McpServer({ name: manifest.source, version: "1.0.0" });
     const add = registry(server, manifest.toolPrefix ?? "");
-    registerTasks(add, endpoint, key, agent, answers);
+    registerTasks(add, endpoint, key, agent, answers, claims);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
-import { manifestSchema } from "../src/index.ts";
+import { manifestSchema, parseWorkflow } from "../src/index.ts";
 import {
   checkProviderProfile,
   providerProfile,
@@ -12,8 +12,11 @@ import {
 } from "../src/providerProfile/index.ts";
 import { check } from "./checks.mjs";
 
-const usage = `node banneret-plugin-check.mjs --manifest FILE [--json] [--task-id ID] (--url URL | -- COMMAND [ARG ...])
+const usage = `node banneret-plugin-check.mjs --manifest FILE [--json] [--task-id ID] [--workflow FILE] (--url URL | -- COMMAND [ARG ...])
 For tasks, set BANNERET_CHECK_TOKEN and BANNERET_CHECK_PEER_TOKEN to distinct test credentials.
+--workflow takes the relay's workflow document, or a joined capabilities response that carries it
+(JSON). The release check uses the first listed reason, or other with a note when the list is empty.
+With no list, it uses handing_over.
 HTTP sends a bearer token. Stdio supplies PLUGIN_TOKEN to each process.
 
 Provider profiles (experimental):
@@ -30,6 +33,7 @@ try {
       manifest: { type: "string" },
       url: { type: "string" },
       "task-id": { type: "string" },
+      workflow: { type: "string" },
       profile: { type: "string" },
       "print-profile": { type: "string" },
       json: { type: "boolean" },
@@ -86,7 +90,10 @@ try {
       throw new Error(usage);
     const client = await connect(token);
     const peer = manifest.capabilities.includes("tasks") ? await connect(peerToken) : undefined;
-    report = await check(manifest, client, { peer, taskId: values["task-id"] });
+    const workflow = values.workflow
+      ? parseWorkflow(JSON.parse(await NodeFSP.readFile(values.workflow, "utf8")))
+      : undefined;
+    report = await check(manifest, client, { peer, taskId: values["task-id"], workflow });
   }
 } catch (error) {
   report = { passed: false, checks: [{ name: "setup", status: "fail", hint: error.message }] };
@@ -112,6 +119,7 @@ if (json) console.log(JSON.stringify(report));
 else {
   for (const { name, status, hint } of report.checks)
     console.log(status.toUpperCase(), name, hint ?? "");
+  for (const warning of report.warnings ?? []) console.log("WARN", warning);
   console.log(report.passed ? "PASS" : "FAIL");
 }
 process.exitCode = report.passed ? 0 : 1;
