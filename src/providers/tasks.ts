@@ -8,6 +8,7 @@ export function createBoard() {
       title: "Try a plugin",
       ref: {
         tracker: "demo",
+        host: "example.org",
         scope: "demo",
         key: "T1",
         url: "https://example.org/tasks/T1",
@@ -49,7 +50,7 @@ export function createBoard() {
       return { tasks: [card] };
     });
     add("tasks_read", ({ taskId }) => read(taskId));
-    add("tasks_claim", ({ taskId, idempotencyKey }) =>
+    add("tasks_claim", ({ taskId, idempotencyKey, machineLabel }) =>
       once([actor, "tasks_claim"], idempotencyKey, () => {
         const task = read(taskId);
         if (task.lease)
@@ -58,6 +59,8 @@ export function createBoard() {
           } as const;
         const now = new Date().toISOString();
         task.lease = {
+          claim: idempotencyKey,
+          machineLabel,
           holder: { id: actor, login: actor },
           state: "active",
           since: now,

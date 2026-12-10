@@ -94,3 +94,30 @@ test("losing the verification read preserves the competing assignment and skips 
   assert.equal(fake.row.assignee?.id, "B");
   assert.deepEqual(fake.state.comments, []);
 });
+
+test("a claim reports its key and machine until the issue is reassigned", async (t) => {
+  const fake = await fakeLinear();
+  t.after(() => fake.server[Symbol.asyncDispose]());
+  const plugin = await listen(0, fake.endpoint, "codex");
+  t.after(() => plugin[Symbol.asyncDispose]());
+  const client = new Client({ name: "test", version: "1" });
+  t.after(() => client.close());
+  await client.connect(new StreamableHTTPClientTransport(new URL(url(plugin) + "/mcp"), {
+    requestInit: { headers: { Authorization: "Bearer fake-alice" } },
+  }));
+  const lease = async () => {
+    const result = await client.callTool({ name: "tasks_read", arguments: { taskId: "I1" } });
+    return (result.structuredContent as { lease?: { claim?: string; machineLabel?: string } }).lease;
+  };
+  await client.callTool({
+    name: "tasks_claim", arguments: { taskId: "I1", idempotencyKey: "k1", machineLabel: "laptop" },
+  });
+  const held = await lease();
+  assert.equal(held?.claim, "k1");
+  assert.equal(held?.machineLabel, "laptop");
+  const alice = fake.row.assignee;
+  fake.row.assignee = { id: "B", displayName: "bob" };
+  assert.equal(await lease(), undefined);
+  fake.row.assignee = alice;
+  assert.equal(await lease(), undefined);
+});
