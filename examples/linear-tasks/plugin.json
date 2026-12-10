@@ -1,4 +1,5 @@
 {
+  "contractVersion": 1,
   "source": "linear",
   "description": "Linear teams and issues",
   "auth": "per-user-token",

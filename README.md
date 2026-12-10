@@ -15,7 +15,7 @@ Connect an MCP client to `http://127.0.0.1:8787/mcp` with the header `Authorizat
 
 ## Build your provider
 
-Set your source ID and description in `plugin.json`. Keep the capabilities you want. Remove unused provider modules from `src/providers`, their imports and setup in `src/server.ts`, and any corresponding tests. The registry validates tool inputs and outputs against the kit. Keep skills available through both their tool and resource URI.
+Set your source ID and description in `plugin.json`. Keep the capabilities you want. Keep `"contractVersion": 1`: it names the version of the plugin contract your manifest follows. Hubs with a versioned plugin contract require it and accept only `1`. Older Hubs ignore it. Remove unused provider modules from `src/providers`, their imports and setup in `src/server.ts`, and any corresponding tests. The registry validates tool inputs and outputs against the kit. Keep skills available through both their tool and resource URI.
 
 Replace the fixture tokens and fixed context with authenticated identity, workspace, project and chat before deploying. Connect your own storage and enforce permissions there. `tasks_claim` and `tasks_release` can carry an `idempotencyKey`. A repeat with the same key is the same call: it gets the same result and makes no second claim. The demo keeps these answers in memory. Keep yours for at least 10 minutes, next to your claims. The demo's synchronous task claim is atomic inside its single process. Set `atomicClaim` according to what your production store guarantees across competing callers.
 
